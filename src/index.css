@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-serif: "Noto Serif KR", Georgia, serif;
+}
+
+:root,
+[data-theme="classic"] {
+  --bg-canvas: #FAF7F2;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F3EDE2;
+  --bg-muted: #EAE3D5;
+  --border-main: #E4DCCE;
+  --border-strong: #CFC4B0;
+  --text-main: #162235;
+  --text-muted: #4E5D73;
+  --text-kicker: #7A6443;
+  --accent-primary: #1A2E4C;
+  --accent-primary-hover: #122138;
+  --accent-on-primary: #FAF7F2;
+  --accent-gold: #B5893D;
+  --notice-bg: #F8F3E8;
+  --notice-border: #E2D3B3;
+  --notice-text: #5C4826;
+}
+
+[data-theme="olive"] {
+  --bg-canvas: #EEF2E8;
+  --bg-surface: #FAFBF7;
+  --bg-subtle: #E2E9D8;
+  --bg-muted: #D3DEC6;
+  --border-main: #CBD6BE;
+  --border-strong: #AEBE9D;
+  --text-main: #172A20;
+  --text-muted: #425A4C;
+  --text-kicker: #2F5E45;
+  --accent-primary: #1E4331;
+  --accent-primary-hover: #153224;
+  --accent-on-primary: #F7FAF3;
+  --accent-gold: #B8501A;
+  --notice-bg: #E7EFE0;
+  --notice-border: #BACBA9;
+  --notice-text: #274434;
+}
+
+[data-theme="candlelight"] {
+  --bg-canvas: #F7F1E8;
+  --bg-surface: #FFFDFA;
+  --bg-subtle: #EFE5D6;
+  --bg-muted: #E4D5BF;
+  --border-main: #DFD0BA;
+  --border-strong: #C7B296;
+  --text-main: #2A1B14;
+  --text-muted: #634B3E;
+  --text-kicker: #8C531E;
+  --accent-primary: #4A2B1D;
+  --accent-primary-hover: #361E13;
+  --accent-on-primary: #FFFBF5;
+  --accent-gold: #B87324;
+  --notice-bg: #F5EADA;
+  --notice-border: #DFC6A4;
+  --notice-text: #5B3924;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--text-main);
+    background-color: var(--bg-canvas);
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    color: var(--text-main);
+    background-color: var(--bg-canvas);
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

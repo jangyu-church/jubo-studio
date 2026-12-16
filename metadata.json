@@ -1,0 +1,6 @@
+{
+  "name": "주보스튜디오",
+  "description": "교회 주보 이미지, PDF, 텍스트를 업로드하면 따뜻한 한국어 내레이션과 깔끔한 한글 자막이 담긴 주보 광고 영상을 자동으로 만들어주는 웹 앱입니다.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
