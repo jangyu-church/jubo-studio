@@ -81,7 +81,7 @@ export const PreviewExportStep: React.FC<PreviewExportStepProps> = ({
 
   const timeline = useMemo(() => buildTimeline(scenes), [scenes]);
   const dimensions = useMemo(() => getCanvasDimensions(config.aspectRatio), [config.aspectRatio]);
-  const missingAudioCount = scenes.filter((s) => !s.audioDataUrl).length;
+  const missingAudioCount = scenes.filter((s) => s.narration.trim() && !s.audioDataUrl).length;
 
   const stopPlayback = useCallback(() => {
     if (rafRef.current !== null) {
@@ -364,8 +364,17 @@ export const PreviewExportStep: React.FC<PreviewExportStepProps> = ({
             <div className="flex items-center justify-between text-sm font-medium text-[var(--text-muted)] mb-2 tabular-nums">
               <span>{formatTime(currentTime)}</span>
               <span>
-                장면 {activeSceneIndex + 1} / {scenes.length} ·{" "}
-                {scenes[activeSceneIndex]?.title || ""}
+                {(() => {
+                  const activeEntry = timeline.entries[activeSceneIndex];
+                  if (!activeEntry) return "";
+                  if (activeEntry.scene.role === "intro") {
+                    return `인트로 · ${activeEntry.scene.title || "시작 인사"}`;
+                  }
+                  if (activeEntry.scene.role === "outro") {
+                    return `엔딩 · ${activeEntry.scene.title || "마무리 인사"}`;
+                  }
+                  return `광고 ${String(activeEntry.announcementNumber).padStart(2, "0")} · ${activeEntry.scene.title || ""}`;
+                })()}
               </span>
               <span>{formatTime(timeline.totalDuration)}</span>
             </div>
@@ -420,18 +429,24 @@ export const PreviewExportStep: React.FC<PreviewExportStepProps> = ({
             <div className="flex flex-wrap gap-2">
               {timeline.entries.map((entry) => {
                 const isActive = entry.index === activeSceneIndex;
+                const badge =
+                  entry.scene.role === "intro"
+                    ? "인트로"
+                    : entry.scene.role === "outro"
+                      ? "엔딩"
+                      : String(entry.announcementNumber).padStart(2, "0");
                 return (
                   <button
                     key={entry.scene.id}
                     type="button"
                     onClick={() => handleSeek(entry.startTime + 0.05)}
-                    className={`min-h-[42px] px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors text-left truncate max-w-[220px] ${
+                    className={`min-h-[42px] px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors text-left truncate max-w-[230px] ${
                       isActive
                         ? "bg-[var(--accent-primary)] text-[var(--accent-on-primary)]"
                         : "bg-[var(--bg-subtle)] text-[var(--text-main)] hover:bg-[var(--bg-muted)]"
                     }`}
                   >
-                    {String(entry.index + 1).padStart(2, "0")}. {entry.scene.title}
+                    {badge}. {entry.scene.title}
                   </button>
                 );
               })}

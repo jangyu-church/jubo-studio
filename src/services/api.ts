@@ -155,9 +155,33 @@ export function estimateKoreanDuration(text: string): number {
   return Math.max(4.0, Math.min(45, cleaned.length / 5.5 + 0.9));
 }
 
-export function getSceneDuration(scene: BulletinScene): number {
-  if (scene.audioDuration && scene.audioDuration > 0.5) {
-    return Math.max(3.5, scene.audioDuration + 0.7);
+export function getSceneLeadSilence(scene: BulletinScene): number {
+  if (typeof scene.leadSilenceSec === "number" && Number.isFinite(scene.leadSilenceSec)) {
+    return Math.max(0, Math.min(5, scene.leadSilenceSec));
   }
-  return Math.max(4.5, estimateKoreanDuration(scene.narration) + 0.5);
+  if (scene.role === "intro") return 1.5;
+  if (scene.role === "outro") return 0.4;
+  return 0.25;
+}
+
+export function getSceneTailSilence(scene: BulletinScene): number {
+  if (typeof scene.tailSilenceSec === "number" && Number.isFinite(scene.tailSilenceSec)) {
+    return Math.max(0.3, Math.min(5, scene.tailSilenceSec));
+  }
+  if (scene.role === "outro") return 1.5;
+  if (scene.role === "intro") return 0.8;
+  return 0.7;
+}
+
+export function getSceneDuration(scene: BulletinScene): number {
+  const lead = getSceneLeadSilence(scene);
+  const tail = getSceneTailSilence(scene);
+
+  if (scene.audioDuration && scene.audioDuration > 0.3) {
+    return Math.max(3.5, lead + scene.audioDuration + tail);
+  }
+  if (!scene.narration.trim()) {
+    return Math.max(3.5, lead + 2.5 + tail);
+  }
+  return Math.max(4.5, lead + estimateKoreanDuration(scene.narration) + tail);
 }

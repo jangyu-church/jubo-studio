@@ -20,6 +20,7 @@ import type {
   SpeechSpeed,
   VoiceId,
 } from "../types";
+import { BookendSceneCard } from "./BookendSceneCard";
 import { SceneCard } from "./SceneCard";
 
 interface SceneEditorStepProps {
@@ -28,9 +29,12 @@ interface SceneEditorStepProps {
   onUpdateConfig: (patch: Partial<ProjectConfig>) => void;
   onApplyBackgroundStyleAll: (style: BackgroundStyle) => void;
   onUpdateScene: (id: string, patch: Partial<BulletinScene>) => void;
-  onMoveScene: (index: number, direction: -1 | 1) => void;
+  onMoveAnnouncement: (announcementIndex: number, direction: -1 | 1) => void;
   onDeleteScene: (id: string) => void;
   onAddScene: () => void;
+  onToggleIntro: () => void;
+  onToggleOutro: () => void;
+  onResetIntroGreeting: () => void;
   onGenerateSceneAudio: (scene: BulletinScene) => Promise<void>;
   onGenerateAllAudio: (forceRegenerate?: boolean) => Promise<void>;
   isGeneratingAllAudio: boolean;
@@ -43,16 +47,24 @@ export const SceneEditorStep: React.FC<SceneEditorStepProps> = ({
   onUpdateConfig,
   onApplyBackgroundStyleAll,
   onUpdateScene,
-  onMoveScene,
+  onMoveAnnouncement,
   onDeleteScene,
   onAddScene,
+  onToggleIntro,
+  onToggleOutro,
+  onResetIntroGreeting,
   onGenerateSceneAudio,
   onGenerateAllAudio,
   isGeneratingAllAudio,
   onGoToPreview,
 }) => {
-  const readyAudioCount = scenes.filter((s) => Boolean(s.audioDataUrl)).length;
-  const allAudioReady = scenes.length > 0 && readyAudioCount === scenes.length;
+  const introScene = scenes.find((s) => s.role === "intro") ?? null;
+  const outroScene = scenes.find((s) => s.role === "outro") ?? null;
+  const announcementScenes = scenes.filter((s) => !s.role || s.role === "announcement");
+
+  const voicedScenes = scenes.filter((s) => Boolean(s.narration.trim()));
+  const readyAudioCount = voicedScenes.filter((s) => Boolean(s.audioDataUrl)).length;
+  const allAudioReady = voicedScenes.length > 0 && readyAudioCount === voicedScenes.length;
   const totalSeconds = scenes.reduce((sum, s) => sum + getSceneDuration(s), 0);
   const anyVeoSelected =
     config.defaultBackgroundStyle === "veo" ||
@@ -64,10 +76,11 @@ export const SceneEditorStep: React.FC<SceneEditorStepProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
         <div>
           <p className="text-sm font-medium text-[var(--text-kicker)] mb-1.5 tabular-nums">
-            2단계 · 장면 다듬기 · 총 {scenes.length}개 장면 · 예상 길이 약 {Math.round(totalSeconds)}초
+            2단계 · 인트로 · 광고 {announcementScenes.length}개 · 엔딩 · 예상 길이 약{" "}
+            {Math.round(totalSeconds)}초
           </p>
           <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text-main)]">
-            자막과 내레이션을 확인하고 다듬어 주세요
+            인트로·자막·엔딩을 확인하고 다듬어 주세요
           </h2>
         </div>
 
@@ -89,7 +102,7 @@ export const SceneEditorStep: React.FC<SceneEditorStepProps> = ({
                 <span>
                   {allAudioReady
                     ? "전체 음성 다시 만들기"
-                    : `전체 음성 한번에 만들기 (${readyAudioCount}/${scenes.length})`}
+                    : `전체 음성 한번에 만들기 (${readyAudioCount}/${voicedScenes.length})`}
                 </span>
               </>
             )}
@@ -259,23 +272,59 @@ export const SceneEditorStep: React.FC<SceneEditorStepProps> = ({
         )}
       </div>
 
-      {/* Scene Cards List */}
+      {/* Intro Section */}
+      <div className="mb-8">
+        <BookendSceneCard
+          kind="intro"
+          scene={introScene}
+          aspectRatio={config.aspectRatio}
+          churchName={config.churchName}
+          bulletinDate={config.bulletinDate}
+          theme={config.theme}
+          onToggle={onToggleIntro}
+          onUpdate={onUpdateScene}
+          onGenerateAudio={onGenerateSceneAudio}
+          onResetIntroGreeting={onResetIntroGreeting}
+        />
+      </div>
+
+      {/* Main Announcement Scene Cards List */}
+      <div className="mb-3 flex items-center justify-between">
+        <p className="text-sm font-bold text-[var(--text-kicker)]">
+          본문 교회 소식 ({announcementScenes.length}개 장면)
+        </p>
+      </div>
       <div className="space-y-6">
-        {scenes.map((scene, index) => (
+        {announcementScenes.map((scene, index) => (
           <SceneCard
             key={scene.id}
             scene={scene}
             index={index}
-            totalCount={scenes.length}
+            totalCount={announcementScenes.length}
             aspectRatio={config.aspectRatio}
             churchName={config.churchName}
             theme={config.theme}
             onUpdate={onUpdateScene}
-            onMove={onMoveScene}
+            onMove={onMoveAnnouncement}
             onDelete={onDeleteScene}
             onGenerateAudio={onGenerateSceneAudio}
           />
         ))}
+      </div>
+
+      {/* Outro Section */}
+      <div className="mt-8">
+        <BookendSceneCard
+          kind="outro"
+          scene={outroScene}
+          aspectRatio={config.aspectRatio}
+          churchName={config.churchName}
+          bulletinDate={config.bulletinDate}
+          theme={config.theme}
+          onToggle={onToggleOutro}
+          onUpdate={onUpdateScene}
+          onGenerateAudio={onGenerateSceneAudio}
+        />
       </div>
 
       {/* Bottom Action Bar */}
@@ -283,7 +332,7 @@ export const SceneEditorStep: React.FC<SceneEditorStepProps> = ({
         <button
           type="button"
           onClick={onAddScene}
-          disabled={scenes.length >= 8}
+          disabled={announcementScenes.length >= 8}
           className="min-h-[52px] px-5 py-3 rounded-xl border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--accent-primary)] text-base font-bold hover:border-[var(--accent-primary)] hover:bg-[var(--bg-subtle)]/60 disabled:opacity-40 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
         >
           <Plus className="w-5 h-5 shrink-0" />

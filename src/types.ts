@@ -16,8 +16,11 @@ export type ThemeId = "classic" | "olive" | "candlelight";
 
 export type AnalysisModelId = "gemini-3.5-flash-lite" | "gemini-4-hydrogen";
 
+export type SceneRole = "intro" | "announcement" | "outro";
+
 export interface BulletinScene {
   id: string;
+  role?: SceneRole;
   category: SceneCategory;
   categoryLabel: string;
   title: string;
@@ -28,6 +31,8 @@ export interface BulletinScene {
   motion: MotionStyle;
   backgroundStyle: BackgroundStyle;
   backgroundPresetId: SceneCategory;
+  leadSilenceSec?: number;
+  tailSilenceSec?: number;
   customMediaUrl?: string;
   customMediaType?: "image" | "video";
   audioDataUrl?: string;

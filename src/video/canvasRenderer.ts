@@ -5,6 +5,7 @@ import { getSceneDuration } from "../services/api";
 export interface TimelineEntry {
   scene: BulletinScene;
   index: number;
+  announcementNumber: number;
   startTime: number;
   endTime: number;
   duration: number;
@@ -32,12 +33,18 @@ export function getCanvasDimensions(aspectRatio: AspectRatio): { width: number; 
 export function buildTimeline(scenes: BulletinScene[]): TimelinePlan {
   const entries: TimelineEntry[] = [];
   let cursor = 0;
+  let announcementCount = 0;
 
   scenes.forEach((scene, index) => {
     const duration = getSceneDuration(scene);
+    const isRegular = !scene.role || scene.role === "announcement";
+    if (isRegular) {
+      announcementCount += 1;
+    }
     entries.push({
       scene,
       index,
+      announcementNumber: isRegular ? announcementCount : 0,
       startTime: cursor,
       endTime: cursor + duration,
       duration,
@@ -293,6 +300,142 @@ function drawBackgroundLayer(
   ctx.restore();
 }
 
+function drawCenteredBookendOverlay(
+  ctx: CanvasRenderingContext2D,
+  entry: TimelineEntry,
+  localTime: number,
+  width: number,
+  height: number,
+  config: ProjectConfig,
+  alpha: number
+) {
+  const isPortrait = config.aspectRatio === "9:16";
+  const isLarge = config.subtitleSize === "large";
+  const isIntro = entry.scene.role === "intro";
+  const theme = THEME_MAP[config.theme] ?? THEME_MAP.classic;
+  const scrimRgb = theme.videoScrimRgb;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Rich balanced sanctuary veil for centered title & blessing cards
+  const veil = ctx.createRadialGradient(
+    width / 2,
+    height / 2,
+    Math.min(width, height) * 0.08,
+    width / 2,
+    height / 2,
+    Math.max(width, height) * 0.78
+  );
+  veil.addColorStop(0, `rgba(${scrimRgb}, 0.62)`);
+  veil.addColorStop(0.65, `rgba(${scrimRgb}, 0.78)`);
+  veil.addColorStop(1, `rgba(${scrimRgb}, 0.9)`);
+  ctx.fillStyle = veil;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle decorative inner frame border
+  const frameInset = isPortrait ? 34 : 46;
+  ctx.strokeStyle = `rgba(250, 247, 242, 0.16)`;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(frameInset, frameInset + 36, width - frameInset * 2, height - frameInset * 2 - 48);
+
+  // Gentle entrance reveal
+  const enterProgress = easeOutCubic(Math.min(1, localTime / 0.75));
+  const slideOffset = (1 - enterProgress) * 20;
+  ctx.globalAlpha = alpha * enterProgress;
+
+  const padX = isPortrait ? 64 : 130;
+  const maxTextWidth = width - padX * 2;
+
+  const kickerFontSize = isPortrait ? (isLarge ? 26 : 23) : isLarge ? 25 : 22;
+  const titleFontSize = isPortrait ? (isLarge ? 56 : 50) : isLarge ? 60 : 54;
+  const subtitleFontSize = isPortrait ? (isLarge ? 35 : 30) : isLarge ? 34 : 29;
+  const footerFontSize = isPortrait ? (isLarge ? 26 : 23) : isLarge ? 25 : 22;
+
+  ctx.textBaseline = "top";
+  ctx.textAlign = "center";
+  const centerX = width / 2;
+
+  const kickerText = isIntro
+    ? entry.scene.details?.trim() || config.bulletinDate || "주일예배 안내"
+    : entry.scene.categoryLabel || "주일 교회 소식 마침";
+
+  ctx.font = `700 ${titleFontSize}px "Noto Serif KR", Georgia, serif`;
+  const titleLines = wrapKoreanText(
+    ctx,
+    entry.scene.title || (isIntro ? `${config.churchName || "우리 교회"} 주일 소식` : "은혜로운 한 주 되세요"),
+    maxTextWidth
+  ).slice(0, 2);
+
+  ctx.font = `500 ${subtitleFontSize}px "Noto Sans KR", sans-serif`;
+  const subtitleLines = wrapKoreanText(ctx, entry.scene.subtitle || "", maxTextWidth).slice(0, 4);
+
+  const footerText = isIntro
+    ? ""
+    : entry.scene.details?.trim() || config.churchName || "우리 교회";
+
+  const kickerH = kickerFontSize * 1.35;
+  const titleLineH = titleFontSize * 1.28;
+  const subtitleLineH = subtitleFontSize * 1.5;
+  const footerH = footerText ? footerFontSize * 1.4 + 26 : 0;
+
+  const totalH =
+    kickerH +
+    18 +
+    titleLines.length * titleLineH +
+    36 +
+    (subtitleLines.length > 0 ? subtitleLines.length * subtitleLineH : 0) +
+    footerH;
+
+  let cursorY = (height - totalH) / 2 + 12 + slideOffset;
+
+  ctx.shadowColor = "rgba(7, 13, 24, 0.72)";
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 2;
+
+  // 1. Kicker
+  ctx.font = `600 ${kickerFontSize}px "Noto Sans KR", sans-serif`;
+  ctx.fillStyle = theme.videoKickerHex;
+  ctx.fillText(kickerText, centerX, cursorY);
+  cursorY += kickerH + 18;
+
+  // 2. Centered Serif Title
+  ctx.font = `700 ${titleFontSize}px "Noto Serif KR", Georgia, serif`;
+  ctx.fillStyle = theme.videoTitleHex;
+  for (const line of titleLines) {
+    ctx.fillText(line, centerX, cursorY);
+    cursorY += titleLineH;
+  }
+
+  // 3. Centered Accent Hairline Rule
+  cursorY += 12;
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = theme.videoKickerHex;
+  const ruleW = 84;
+  ctx.fillRect(centerX - ruleW / 2, cursorY, ruleW, 3);
+  cursorY += 24;
+
+  // 4. Centered Greeting / Blessing Subtitle
+  ctx.shadowColor = "rgba(7, 13, 24, 0.75)";
+  ctx.shadowBlur = 14;
+  ctx.font = `500 ${subtitleFontSize}px "Noto Sans KR", sans-serif`;
+  ctx.fillStyle = "#FFFFFF";
+  for (const line of subtitleLines) {
+    ctx.fillText(line, centerX, cursorY);
+    cursorY += subtitleLineH;
+  }
+
+  // 5. Church signature on ending card
+  if (footerText) {
+    cursorY += 26;
+    ctx.font = `600 ${footerFontSize}px "Noto Serif KR", Georgia, serif`;
+    ctx.fillStyle = theme.videoDetailHex;
+    ctx.fillText(footerText, centerX, cursorY);
+  }
+
+  ctx.restore();
+}
+
 function drawTextOverlay(
   ctx: CanvasRenderingContext2D,
   entry: TimelineEntry,
@@ -303,6 +446,11 @@ function drawTextOverlay(
   alpha: number
 ) {
   if (alpha <= 0.001) return;
+
+  if (entry.scene.role === "intro" || entry.scene.role === "outro") {
+    drawCenteredBookendOverlay(ctx, entry, localTime, width, height, config, alpha);
+    return;
+  }
 
   const isPortrait = config.aspectRatio === "9:16";
   const isLarge = config.subtitleSize === "large";
@@ -381,7 +529,8 @@ function drawTextOverlay(
   // 1. Category label (clean unboxed theme accent kicker)
   ctx.font = `600 ${categoryFontSize}px "Noto Sans KR", sans-serif`;
   ctx.fillStyle = theme.videoKickerHex;
-  const kickerText = `${String(entry.index + 1).padStart(2, "0")} · ${entry.scene.categoryLabel || "교회 소식"}`;
+  const displayNum = entry.announcementNumber > 0 ? entry.announcementNumber : entry.index + 1;
+  const kickerText = `${String(displayNum).padStart(2, "0")} · ${entry.scene.categoryLabel || "교회 소식"}`;
   ctx.fillText(kickerText, anchorX, cursorY);
   cursorY += categoryHeight + 10;
 

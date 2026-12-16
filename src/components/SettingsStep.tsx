@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Cpu,
   Loader2,
+  MonitorDown,
   Palette,
   PlugZap,
   Server,
@@ -19,6 +20,7 @@ import {
 } from "../data/presets";
 import { testAiConnection } from "../services/api";
 import type { AnalysisModelId, ProjectConfig, SpeechSpeed, ThemeId, VoiceId } from "../types";
+import { PWAInstallButton } from "./PWAInstallButton";
 
 interface SettingsStepProps {
   config: ProjectConfig;
@@ -342,6 +344,32 @@ export const SettingsStep: React.FC<SettingsStepProps> = ({
             <code className="font-mono font-semibold">GEMINI_API_KEY</code>와{" "}
             <code className="font-mono font-semibold">NODE_ENV=production</code>을 등록하시면 별도 키 입력 없이 바로 안전하게 작동합니다.
           </div>
+        </div>
+      </div>
+
+      {/* Section 3: Add to Desktop / Home Screen (PWA) */}
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-main)] rounded-2xl p-6 sm:p-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="flex items-start gap-4">
+            <img
+              src="/pwa-192x192.png"
+              alt="주보스튜디오 앱 아이콘"
+              className="w-14 h-14 rounded-2xl border border-[var(--border-main)] shrink-0"
+            />
+            <div>
+              <div className="flex items-center gap-2">
+                <MonitorDown className="w-5 h-5 text-[var(--accent-primary)] shrink-0" />
+                <h3 className="font-serif text-xl font-bold text-[var(--text-main)]">
+                  3. 바탕화면 · 홈 화면에 앱으로 추가
+                </h3>
+              </div>
+              <p className="mt-1.5 text-sm text-[var(--text-muted)] leading-relaxed">
+                교회 사무실 컴퓨터 바탕화면이나 스마트폰 홈 화면에 주보스튜디오 아이콘을 만들어 두면, 매주 브라우저에서 주소를 찾지 않고 바로 실행하실 수 있습니다.
+              </p>
+            </div>
+          </div>
+
+          <PWAInstallButton variant="card" />
         </div>
       </div>
     </section>

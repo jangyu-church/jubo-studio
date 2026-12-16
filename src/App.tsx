@@ -15,6 +15,7 @@ import { UploadStep } from "./components/UploadStep";
 import { SceneEditorStep } from "./components/SceneEditorStep";
 import { PreviewExportStep } from "./components/PreviewExportStep";
 import { SettingsStep } from "./components/SettingsStep";
+import { OfflineIndicator, PWAInstallButton } from "./components/PWAInstallButton";
 
 type WorkflowStep = "upload" | "edit" | "preview" | "settings";
 
@@ -65,6 +66,72 @@ function loadSavedConfig(): ProjectConfig {
   }
 }
 
+function formatIntroDatePhrase(bulletinDate: string): string {
+  const fullMatch = bulletinDate.match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  if (fullMatch) {
+    return `${fullMatch[1]}년 ${Number(fullMatch[2])}월 ${Number(fullMatch[3])}일`;
+  }
+  const mdMatch = bulletinDate.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  const now = new Date();
+  if (mdMatch) {
+    return `${now.getFullYear()}년 ${Number(mdMatch[1])}월 ${Number(mdMatch[2])}일`;
+  }
+  // Default to upcoming Sunday (or today if Sunday)
+  const daysUntilSunday = (7 - now.getDay()) % 7;
+  const sunday = new Date(now);
+  sunday.setDate(now.getDate() + daysUntilSunday);
+  return `${sunday.getFullYear()}년 ${sunday.getMonth() + 1}월 ${sunday.getDate()}일`;
+}
+
+function createIntroScene(
+  churchName: string,
+  bulletinDate: string,
+  backgroundStyle: BackgroundStyle
+): BulletinScene {
+  const safeChurch = churchName.trim() || "우리 교회";
+  const datePhrase = formatIntroDatePhrase(bulletinDate);
+  return {
+    id: "scene-intro",
+    role: "intro",
+    category: "worship",
+    categoryLabel: "인트로 · 환영 인사",
+    title: `${safeChurch} 주일 소식`,
+    details: `${datePhrase} 주일예배`,
+    subtitle: "함께 예배의 자리로 나오신 여러분을 축복합니다.\n이번 주 교회 소식을 안내해 드리겠습니다.",
+    narration: `${datePhrase}, 함께 예배의 자리로 나오신 여러분을 축복합니다. 이번 주 교회 소식을 안내해 드리겠습니다.`,
+    visualPrompt: "따뜻한 주일 아침 예배당 햇살 인트로 화면",
+    motion: "zoom-in",
+    backgroundStyle,
+    backgroundPresetId: "worship",
+    leadSilenceSec: 1.5,
+    tailSilenceSec: 0.8,
+  };
+}
+
+function createOutroScene(
+  churchName: string,
+  backgroundStyle: BackgroundStyle
+): BulletinScene {
+  const safeChurch = churchName.trim() || "우리 교회";
+  return {
+    id: "scene-outro",
+    role: "outro",
+    category: "mission",
+    categoryLabel: "주일 교회 소식 마침",
+    title: "은혜로운 한 주 되세요",
+    details: safeChurch,
+    subtitle: "한 주간도 주님의 평안과 은혜가\n가정과 일터 위에 가득하시기를 축복합니다.",
+    narration:
+      "이상으로 이번 주 교회 소식을 마치겠습니다. 한 주간도 주님의 은혜와 평안이 가득하시기를 축복합니다. 감사합니다.",
+    visualPrompt: "따뜻한 저녁 노을과 평안한 교회 엔딩 화면",
+    motion: "zoom-out",
+    backgroundStyle,
+    backgroundPresetId: "mission",
+    leadSilenceSec: 0.4,
+    tailSilenceSec: 1.5,
+  };
+}
+
 export default function App() {
   const [step, setStep] = useState<WorkflowStep>("upload");
   const [config, setConfig] = useState<ProjectConfig>(loadSavedConfig);
@@ -75,9 +142,18 @@ export default function App() {
 
   const hasScenes = scenes.length > 0;
 
-  // Apply chosen theme to <html> and persist preferences
+  // Apply chosen theme to <html>, update PWA theme-color, and persist preferences
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", config.theme);
+    const themeColorMap: Record<ThemeId, string> = {
+      classic: "#1A2E4C",
+      olive: "#2F4536",
+      candlelight: "#4D2E22",
+    };
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute("content", themeColorMap[config.theme] ?? "#1A2E4C");
+    }
     try {
       localStorage.setItem(
         STORAGE_KEY,
@@ -113,14 +189,23 @@ export default function App() {
         ...payload,
         model: config.analysisModel,
       });
+      const resolvedChurch = result.churchName || config.churchName;
+      const resolvedDate = result.bulletinDate || config.bulletinDate;
+
       setConfig((prev) => ({
         ...prev,
-        churchName: result.churchName || prev.churchName,
-        bulletinDate: result.bulletinDate || prev.bulletinDate,
+        churchName: resolvedChurch,
+        bulletinDate: resolvedDate,
       }));
 
-      const nextScenes: BulletinScene[] = result.scenes.map((raw) => ({
+      const introScene = createIntroScene(
+        resolvedChurch,
+        resolvedDate,
+        config.defaultBackgroundStyle
+      );
+      const announcementScenes: BulletinScene[] = result.scenes.map((raw) => ({
         id: raw.id,
+        role: "announcement",
         category: raw.category,
         categoryLabel: raw.categoryLabel,
         title: raw.title,
@@ -132,8 +217,9 @@ export default function App() {
         backgroundStyle: config.defaultBackgroundStyle,
         backgroundPresetId: raw.category as SceneCategory,
       }));
+      const outroScene = createOutroScene(resolvedChurch, config.defaultBackgroundStyle);
 
-      setScenes(nextScenes);
+      setScenes([introScene, ...announcementScenes, outroScene]);
       setStep("edit");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
@@ -204,40 +290,98 @@ export default function App() {
     setScenes((prev) => prev.map((s) => ({ ...s, backgroundStyle: style })));
   };
 
-  const handleMoveScene = (index: number, direction: -1 | 1) => {
-    const target = index + direction;
-    if (target < 0 || target >= scenes.length) return;
+  const handleMoveAnnouncement = (announcementIndex: number, direction: -1 | 1) => {
     setScenes((prev) => {
-      const copy = [...prev];
-      const [moved] = copy.splice(index, 1);
+      const intro = prev.filter((s) => s.role === "intro");
+      const announcements = prev.filter((s) => !s.role || s.role === "announcement");
+      const outro = prev.filter((s) => s.role === "outro");
+      const target = announcementIndex + direction;
+      if (target < 0 || target >= announcements.length) return prev;
+      const copy = [...announcements];
+      const [moved] = copy.splice(announcementIndex, 1);
       copy.splice(target, 0, moved);
-      return copy;
+      return [...intro, ...copy, ...outro];
     });
   };
 
   const handleDeleteScene = (id: string) => {
-    if (scenes.length <= 1) return;
-    setScenes((prev) => prev.filter((s) => s.id !== id));
+    setScenes((prev) => {
+      const announcements = prev.filter((s) => !s.role || s.role === "announcement");
+      if (announcements.length <= 1 && announcements.some((s) => s.id === id)) {
+        return prev;
+      }
+      return prev.filter((s) => s.id !== id);
+    });
   };
 
   const handleAddScene = () => {
-    if (scenes.length >= 8) return;
-    const categories: SceneCategory[] = ["worship", "welcome", "event", "gathering", "mission"];
-    const nextCat = categories[scenes.length % categories.length];
-    const newScene: BulletinScene = {
-      id: `scene-custom-${Date.now()}`,
-      category: nextCat,
-      categoryLabel: "교회 소식",
-      title: "추가 광고 안내",
-      details: "",
-      subtitle: "성도님들께 전하는 따뜻한 소식을 입력해 주세요.",
-      narration: "사랑하는 성도 여러분, 교회 소식을 안내해 드립니다.",
-      visualPrompt: "따뜻한 햇살이 비추는 교회 일러스트",
-      motion: "zoom-in",
-      backgroundStyle: config.defaultBackgroundStyle,
-      backgroundPresetId: nextCat,
-    };
-    setScenes((prev) => [...prev, newScene]);
+    setScenes((prev) => {
+      const intro = prev.filter((s) => s.role === "intro");
+      const announcements = prev.filter((s) => !s.role || s.role === "announcement");
+      const outro = prev.filter((s) => s.role === "outro");
+      if (announcements.length >= 8) return prev;
+      const categories: SceneCategory[] = ["worship", "welcome", "event", "gathering", "mission"];
+      const nextCat = categories[announcements.length % categories.length];
+      const newScene: BulletinScene = {
+        id: `scene-custom-${Date.now()}`,
+        role: "announcement",
+        category: nextCat,
+        categoryLabel: "교회 소식",
+        title: "추가 광고 안내",
+        details: "",
+        subtitle: "성도님들께 전하는 따뜻한 소식을 입력해 주세요.",
+        narration: "사랑하는 성도 여러분, 교회 소식을 안내해 드립니다.",
+        visualPrompt: "따뜻한 햇살이 비추는 교회 일러스트",
+        motion: "zoom-in",
+        backgroundStyle: config.defaultBackgroundStyle,
+        backgroundPresetId: nextCat,
+      };
+      return [...intro, ...announcements, newScene, ...outro];
+    });
+  };
+
+  const handleToggleIntro = () => {
+    setScenes((prev) => {
+      const hasIntro = prev.some((s) => s.role === "intro");
+      if (hasIntro) {
+        return prev.filter((s) => s.role !== "intro");
+      }
+      const intro = createIntroScene(
+        config.churchName,
+        config.bulletinDate,
+        config.defaultBackgroundStyle
+      );
+      return [intro, ...prev];
+    });
+  };
+
+  const handleToggleOutro = () => {
+    setScenes((prev) => {
+      const hasOutro = prev.some((s) => s.role === "outro");
+      if (hasOutro) {
+        return prev.filter((s) => s.role !== "outro");
+      }
+      const outro = createOutroScene(config.churchName, config.defaultBackgroundStyle);
+      return [...prev, outro];
+    });
+  };
+
+  const handleResetIntroGreeting = () => {
+    const datePhrase = formatIntroDatePhrase(config.bulletinDate);
+    setScenes((prev) =>
+      prev.map((s) =>
+        s.role === "intro"
+          ? {
+              ...s,
+              details: `${datePhrase} 주일예배`,
+              narration: `${datePhrase}, 함께 예배의 자리로 나오신 여러분을 축복합니다. 이번 주 교회 소식을 안내해 드리겠습니다.`,
+              audioDataUrl: undefined,
+              audioDuration: undefined,
+              audioError: undefined,
+            }
+          : s
+      )
+    );
   };
 
   const handleStartNew = () => {
@@ -339,8 +483,9 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: 1 Primary CTA */}
-          <div className="shrink-0">
+          {/* Zone 3: Install to Desktop + Primary CTA */}
+          <div className="shrink-0 flex items-center gap-2">
+            <PWAInstallButton variant="header" />
             <button
               type="button"
               onClick={handleHeaderCta}
@@ -427,9 +572,12 @@ export default function App() {
             onUpdateConfig={updateConfig}
             onApplyBackgroundStyleAll={handleApplyBackgroundStyleAll}
             onUpdateScene={updateScene}
-            onMoveScene={handleMoveScene}
+            onMoveAnnouncement={handleMoveAnnouncement}
             onDeleteScene={handleDeleteScene}
             onAddScene={handleAddScene}
+            onToggleIntro={handleToggleIntro}
+            onToggleOutro={handleToggleOutro}
+            onResetIntroGreeting={handleResetIntroGreeting}
             onGenerateSceneAudio={handleGenerateSceneAudio}
             onGenerateAllAudio={handleGenerateAllAudio}
             isGeneratingAllAudio={isGeneratingAllAudio}
@@ -474,6 +622,8 @@ export default function App() {
           <p>매주 주일, 은혜로운 교회 소식을 따뜻하게 전합니다</p>
         </div>
       </footer>
+
+      <OfflineIndicator />
     </div>
   );
 }

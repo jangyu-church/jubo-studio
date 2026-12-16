@@ -1,4 +1,5 @@
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
+import { getSceneLeadSilence } from "../services/api";
 import type { BulletinScene, ProjectConfig } from "../types";
 import {
   buildTimeline,
@@ -29,7 +30,8 @@ function dataUrlToArrayBuffer(dataUrl: string): ArrayBuffer {
  */
 function renderWarmSanctuaryBgm(
   offlineCtx: OfflineAudioContext,
-  totalDuration: number
+  totalDuration: number,
+  bgmFadeInDelay = 0
 ) {
   // Warm peaceful hymn-like progression: Cmaj7 -> G/B -> Am7 -> Fmaj7
   const chords = [
@@ -40,10 +42,17 @@ function renderWarmSanctuaryBgm(
   ];
 
   const masterGain = offlineCtx.createGain();
+  const safeDelay = Math.min(Math.max(0, bgmFadeInDelay), Math.max(0, totalDuration - 1));
   masterGain.gain.setValueAtTime(0.0001, 0);
-  masterGain.gain.linearRampToValueAtTime(0.065, Math.min(1.5, totalDuration * 0.15));
-  if (totalDuration > 2) {
-    masterGain.gain.setValueAtTime(0.065, Math.max(1.5, totalDuration - 1.6));
+  if (safeDelay > 0.05) {
+    masterGain.gain.setValueAtTime(0.0001, safeDelay);
+  }
+  masterGain.gain.linearRampToValueAtTime(
+    0.065,
+    Math.min(safeDelay + 1.4, totalDuration * 0.25)
+  );
+  if (totalDuration > 2.2) {
+    masterGain.gain.setValueAtTime(0.065, Math.max(safeDelay + 1.5, totalDuration - 1.6));
     masterGain.gain.linearRampToValueAtTime(0.0001, totalDuration);
   }
 
@@ -94,7 +103,11 @@ export async function renderTimelineAudioBuffer(
   const offlineCtx = new OfflineAudioContext(AUDIO_CHANNELS, frameCount, AUDIO_SAMPLE_RATE);
 
   if (bgmEnabled) {
-    renderWarmSanctuaryBgm(offlineCtx, safeDuration);
+    // Keep the very beginning quiet if an intro lead silence is set, then gently swell BGM in
+    const firstScene = scenes[0];
+    const introLead =
+      firstScene?.role === "intro" ? Math.max(0, getSceneLeadSilence(firstScene) * 0.65) : 0;
+    renderWarmSanctuaryBgm(offlineCtx, safeDuration, introLead);
   }
 
   for (const entry of timeline.entries) {
@@ -112,8 +125,9 @@ export async function renderTimelineAudioBuffer(
       source.connect(gain);
       gain.connect(offlineCtx.destination);
 
-      // Start speech promptly as scene fades in for natural broadcast rhythm
-      const startAt = entry.startTime + 0.25;
+      // Respect configured lead silence (e.g., 1.5s–2.0s quiet opening for intro)
+      const leadSilence = getSceneLeadSilence(scene);
+      const startAt = entry.startTime + leadSilence;
       if (startAt < safeDuration) {
         source.start(startAt);
       }
